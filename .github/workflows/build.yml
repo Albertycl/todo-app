@@ -1,0 +1,66 @@
+name: build images
+# ↑ The name you see in the Actions tab.
+
+on:
+# ↑ When does it run?
+  push:
+  # ↑ when you push code
+    branches: [main]
+    # ↑ only pushes to main
+    paths: ["api/**", "web/**", ".github/workflows/build.yml"]
+    # ↑ only when one of these files changed
+  workflow_dispatch:
+  # ↑ also adds a Run workflow button
+
+permissions:
+# ↑ What the GITHUB_TOKEN may do in this run.
+  contents: read
+  # ↑ read your code
+  packages: write
+  # ↑ push images to ghcr.io
+
+jobs:
+# ↑ the work to do
+  build:
+  # ↑ the name of this job
+    runs-on: ubuntu-latest
+    # ↑ a fresh Ubuntu PC, thrown away after
+    strategy:
+      matrix:
+        app: [api, web]
+        # ↑ run the job twice: app=api and app=web
+    steps:
+    # ↑ the steps, in order
+      - uses: actions/checkout@v7
+      # ↑ 1. The fresh PC is empty: copy your repo onto it.
+
+      - uses: docker/login-action@v4
+      # ↑ 2. Log in to a registry.
+        with:
+          registry: ghcr.io
+          # ↑ which registry: GitHub's
+          username: ${{ github.actor }}
+          # ↑ you, the one who pushed
+          password: ${{ secrets.GITHUB_TOKEN }}
+          # ↑ GitHub makes this token for each run
+
+      - name: Make a short tag from the commit
+      # ↑ 3. A name for this step, shown in the log
+        run: echo "TAG=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+        # ↑ TAG = first 7 letters of the commit, for example a1b2c3d.
+        #   Writing it to GITHUB_ENV keeps it for the next steps.
+
+      - uses: docker/setup-buildx-action@v4
+      # ↑ 4. Get the Docker builder ready.
+
+      - uses: docker/build-push-action@v7
+      # ↑ 5. Build the Dockerfile and push the image.
+        with:
+          context: ./${{ matrix.app }}
+          # ↑ the folder to build: ./api or ./web
+          push: true
+          # ↑ send it to ghcr.io
+          tags: ghcr.io/${{ github.repository_owner }}/todo-${{ matrix.app }}:${{ env.TAG }}
+          # ↑ the image name, e.g. ghcr.io/albertycl/todo-api:a1b2c3d
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          # ↑ links the package to your repo on GitHub
